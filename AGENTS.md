@@ -1,25 +1,29 @@
 # AGENTS.md
 
-Julia workspace that models mitochondrial dynamics as a ModelingToolkit ODE system.
+Content is authored as Julia/Literate sources under `docs/`, executed into Jupyter notebooks, then built as a Jupyter Book site deployed to GitHub Pages.
 
-## Layout
+## Persistent Julia sessions
 
-- `Startup/` — the inner model package. `build_model()` assembles everything.
-- `docs/` — Literate notebook sources (`*.jl`) plus `index.md` (model description) and `myst.yml` for the site TOC.
-- CI (`.github/workflows/ci.yml`) runs notebooks (by `.github/ci.jl`) and builds the site by `jupyter-book`.
+- Run Julia scripts via `repld` skill (`repld julia`). Do not call `julia` directly.
+- Prerequisite: [`repld`](https://github.com/Beforerr/repld) CLI on PATH (daemon auto-starts). If missing, ask the user before installing: `curl -fsSL https://raw.githubusercontent.com/Beforerr/repld/main/install.sh | bash` (installs to `~/.local/bin`; skill: `npx skills add https://github.com/Beforerr/repld`). If declined, fall back to direct `julia`.
+- Interpreter flags like `--project=@.` configure only a *new* repld session. Keep them on the first `repld julia` call; use `--fresh` after changing flags or env vars.
 
-## Workflow
+## Source conventions
 
-- Use the repld skill (if available) to run Julia scripts interactively.
-- There is no unit test suite — the notebooks *are* the tests. After any change, run the full notebook pipeline: `julia --project=@. --color=yes -p 4 .github/ci.jl`.
-- **Cache gotcha:** `ci.jl` caches executed notebooks into `.cache/` keyed by the notebook source hash *only*. After editing `Startup/src/`, delete the relevant `.cache/docs/*.sha` files (or all of `.cache/`) or the changed behavior will not be exercised. CI gets this right by including `Startup/**` and the manifests in its cache key.
-- Do not hand-edit `Manifest.toml`; it is updated by Pkg — manually with `julia --project=@. --color=yes -e 'using Pkg; Pkg.update()'`, or by the weekly `update-manifest.yml` bot PR, whose command additionally runs `Pkg.add(["JSON", "Literate", "MarkdownTables", "SHA", "Tables"])` before `Pkg.update()`. Keep those packages as direct deps of the root `Project.toml`: `.github/ci.jl` does `using Tables, MarkdownTables` at top level and `using Literate, JSON` on the workers.
+- `Startup` is a local package (in `Startup/`).
+- Headless plotting: set `GKSwstype=100`.
+- Content under `docs/` is authored as Markdown or Literate.jl scripts:
+  - Markdown in `#=== ... ===#` blocks, code in between.
+  - Markdown as `#` comment lines; `#---` starts a new chunk and preserves the current chunk type.
+  - Inside code, comments must start with `##`; Literate treats a single leading `#` as markdown. Both forms are valid Julia and can be executed directly.
+- Temporary testing code should be put under the tmp/ folder (git-ignored).
+- To install project dependencies
 
-## Conventions
+```sh
+repld julia --project=@. -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+```
+- Do not hand-edit `Manifest.toml`. It should be updated by the following command.
 
-- Keep things in one function unless composable or reusable.
-- Do not extract single-use helpers preemptively. Inline the logic at the call site unless the helper is reused, hides a genuinely complex boundary, or has a clear independent name that improves the caller.
-- Before adding complexity for a speculative or vanishingly unlikely race or security edge case, explain the concrete failure mode, likelihood, and complexity cost to the user and get their buy-in. Do not silently expand scope for theoretical robustness.
-- Notebook sources are Literate files: markdown blocks are `#===` … `===#`, code cells are separated by `#---`. `index.md` is static markdown (never executed) and feeds the site TOC alongside the built notebooks (`myst.yml`).
-- **Literate gotcha:** comments inside a code cell must start with `##` (rendered as `# ` in the output). Any line starting with a single `# ` is parsed as markdown and splits the code chunk there — if that lands inside a multiline expression, Literate cuts the block in half and execution errors.
-- Plots use GR; headless runs set `ENV["GKSwstype"] = "100"` (ci.jl does this for workers).
+```sh
+repld julia --project=@. -e 'using Pkg; Pkg.update()'
+```
